@@ -9,12 +9,31 @@ import type {
   ChatMessage,
   AgentUpdate,
 } from "@/lib/types";
+import {
+  applyAssistantUpdate,
+  assistantPiecesToPlainText,
+} from "@/lib/cursor-agent-pieces";
 import { RepoScanner } from "./components/repo-scanner";
 import { RepoList } from "./components/repo-list";
 import { AgentView } from "./components/agent-view";
 import { TaskSidebar } from "./components/task-sidebar";
 import { DatabaseInfo } from "./components/database-info";
 import { HelpModal } from "./components/help-modal";
+
+const applyStreamToAssistant = (
+  msg: ChatMessage,
+  data: AgentUpdate
+): ChatMessage => {
+  const pieces = applyAssistantUpdate(
+    msg.pieces ?? [],
+    data as unknown as Record<string, unknown>
+  );
+  return {
+    ...msg,
+    pieces,
+    content: assistantPiecesToPlainText(pieces),
+  };
+};
 
 // Generate deterministic session ID from repo path + prompt
 // This ensures the same conversation can be resumed across deployments
@@ -59,9 +78,7 @@ export default function Home() {
   // Task management state
   const [tasks, setTasks] = useState<AgentTask[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-  const [activeToolCalls, setActiveToolCalls] = useState<Set<string>>(new Set());
   const [isLoadingTasks, setIsLoadingTasks] = useState(true);
-
   // Track task IDs that need persistence (debounced)
   const tasksToSaveRef = useRef<Set<string>>(new Set());
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -128,18 +145,6 @@ export default function Home() {
   const handleClearSelection = useCallback(() => {
     setSelectedRepos(new Set());
   }, []);
-
-  // Force periodic re-render when there are active tool calls (to update duration displays)
-  useEffect(() => {
-    if (activeToolCalls.size === 0) return;
-    
-    const interval = setInterval(() => {
-      // Force a re-render by updating state slightly
-      setTasks((prev) => [...prev]);
-    }, 1000); // Update every second
-    
-    return () => clearInterval(interval);
-  }, [activeToolCalls.size]);
 
   // Load persisted tasks and repos on mount
   useEffect(() => {
@@ -314,6 +319,7 @@ export default function Home() {
         id: assistantMessageId,
         role: "assistant",
         content: "",
+        pieces: [],
         createdAt: Date.now(),
         isStreaming: true,
         metadata: {
@@ -498,59 +504,15 @@ export default function Home() {
                   break;
 
                 case "text-delta":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    content: msg.content + (data.text || ""),
-                  }));
-                  break;
-
                 case "thinking-delta":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    metadata: {
-                      ...msg.metadata,
-                      thinking: (msg.metadata?.thinking || "") + (data.text || ""),
-                      toolCalls: msg.metadata?.toolCalls || {},
-                      summaries: msg.metadata?.summaries || [],
-                    },
-                  }));
-                  break;
-
                 case "thinking-completed":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    metadata: {
-                      ...msg.metadata,
-                      thinking:
-                        (msg.metadata?.thinking || "") + ` ✓ (${data.thinkingDurationMs}ms)`,
-                      toolCalls: msg.metadata?.toolCalls || {},
-                      summaries: msg.metadata?.summaries || [],
-                    },
-                  }));
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   break;
 
                 case "tool-call-started":
                   if (data.callId && data.toolCall) {
-                    setActiveToolCalls((prev) =>
-                      new Set(prev).add(data.callId!)
-                    );
-                    const toolWithTime = {
-                      ...data.toolCall,
-                      startTime: Date.now(),
-                    };
-                    updateAssistantMessage((msg) => ({
-                      ...msg,
-                      metadata: {
-                        ...msg.metadata,
-                        toolCalls: {
-                          ...msg.metadata?.toolCalls,
-                          [data.callId!]: toolWithTime,
-                        },
-                        thinking: msg.metadata?.thinking,
-                        summaries: msg.metadata?.summaries || [],
-                      },
-                    }));
-                    
+                    updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
+
                     // Track ALL tool calls in terminal output for visibility
                     const formatArgs = (args: Record<string, unknown> | undefined) => {
                       if (!args) return "";
@@ -583,32 +545,8 @@ export default function Home() {
 
                 case "tool-call-completed":
                   if (data.callId && data.toolCall) {
-                    setActiveToolCalls((prev) => {
-                      const next = new Set(prev);
-                      next.delete(data.callId!);
-                      return next;
-                    });
-                    updateAssistantMessage((msg) => {
-                      const existingCall = msg.metadata?.toolCalls?.[data.callId!];
-                      const toolWithTime = {
-                        ...data.toolCall!,
-                        startTime: existingCall?.startTime,
-                        endTime: Date.now(),
-                      };
-                      return {
-                        ...msg,
-                        metadata: {
-                          ...msg.metadata,
-                          toolCalls: {
-                            ...msg.metadata?.toolCalls,
-                            [data.callId!]: toolWithTime,
-                          },
-                          thinking: msg.metadata?.thinking,
-                          summaries: msg.metadata?.summaries || [],
-                        },
-                      };
-                    });
-                    
+                    updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
+
                     // Update shell command output in terminal
                     if (data.toolCall.type === "shell") {
                       updateTask((task) => ({
@@ -637,17 +575,7 @@ export default function Home() {
                   break;
 
                 case "summary":
-                  if (data.summary) {
-                    updateAssistantMessage((msg) => ({
-                      ...msg,
-                      metadata: {
-                        ...msg.metadata,
-                        summaries: [...(msg.metadata?.summaries || []), data.summary!],
-                        toolCalls: msg.metadata?.toolCalls || {},
-                        thinking: msg.metadata?.thinking,
-                      },
-                    }));
-                  }
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   break;
 
                 case "token-delta":
@@ -661,6 +589,7 @@ export default function Home() {
 
                 case "error":
                   console.error(`[Task ${taskId}] Error from agent:`, data.text);
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   updateTask((task) => ({
                     ...task,
                     status: "failed",
@@ -718,7 +647,7 @@ export default function Home() {
         );
       }
     },
-    [setTasks, queueTaskSave, setActiveToolCalls, saveTaskToDb]
+    [setTasks, queueTaskSave, saveTaskToDb]
   );
 
   // Batch action handler
@@ -758,6 +687,7 @@ export default function Home() {
         id: assistantMessageId,
         role: "assistant",
         content: "",
+        pieces: [],
         createdAt: Date.now(),
         isStreaming: true,
         metadata: {
@@ -848,60 +778,15 @@ export default function Home() {
 
               switch (data.type) {
                 case "text-delta":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    content: msg.content + (data.text || ""),
-                  }));
-                  break;
-
                 case "thinking-delta":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    metadata: {
-                      ...msg.metadata,
-                      thinking: (msg.metadata?.thinking || "") + (data.text || ""),
-                      toolCalls: msg.metadata?.toolCalls || {},
-                      summaries: msg.metadata?.summaries || [],
-                    },
-                  }));
-                  break;
-
                 case "thinking-completed":
-                  updateAssistantMessage((msg) => ({
-                    ...msg,
-                    metadata: {
-                      ...msg.metadata,
-                      thinking:
-                        (msg.metadata?.thinking || "") + ` ✓ (${data.thinkingDurationMs}ms)`,
-                      toolCalls: msg.metadata?.toolCalls || {},
-                      summaries: msg.metadata?.summaries || [],
-                    },
-                  }));
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   break;
 
                 case "tool-call-started":
                   if (data.callId && data.toolCall) {
-                    setActiveToolCalls((prev) =>
-                      new Set(prev).add(data.callId!)
-                    );
-                    const toolWithTime = {
-                      ...data.toolCall,
-                      startTime: Date.now(),
-                    };
-                    updateAssistantMessage((msg) => ({
-                      ...msg,
-                      metadata: {
-                        ...msg.metadata,
-                        toolCalls: {
-                          ...msg.metadata?.toolCalls,
-                          [data.callId!]: toolWithTime,
-                        },
-                        thinking: msg.metadata?.thinking,
-                        summaries: msg.metadata?.summaries || [],
-                      },
-                    }));
-                    
-                    // Track ALL tool calls
+                    updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
+
                     const formatArgs = (args: Record<string, unknown> | undefined) => {
                       if (!args) return "";
                       const key = Object.keys(args)[0];
@@ -916,12 +801,14 @@ export default function Home() {
                       id: data.callId!,
                       timestamp: Date.now(),
                       toolType: data.toolCall.type,
-                      command: data.toolCall.type === "shell" 
-                        ? String(data.toolCall.args?.command || "")
-                        : undefined,
-                      toolArgs: data.toolCall.type !== "shell"
-                        ? formatArgs(data.toolCall.args)
-                        : undefined,
+                      command:
+                        data.toolCall.type === "shell"
+                          ? String(data.toolCall.args?.command || "")
+                          : undefined,
+                      toolArgs:
+                        data.toolCall.type !== "shell"
+                          ? formatArgs(data.toolCall.args)
+                          : undefined,
                       isRunning: true,
                     };
                     updateTask((task) => ({
@@ -933,49 +820,35 @@ export default function Home() {
 
                 case "tool-call-completed":
                   if (data.callId && data.toolCall) {
-                    setActiveToolCalls((prev) => {
-                      const next = new Set(prev);
-                      next.delete(data.callId!);
-                      return next;
-                    });
-                    updateAssistantMessage((msg) => {
-                      const existingCall = msg.metadata?.toolCalls?.[data.callId!];
-                      const toolWithTime = {
-                        ...data.toolCall!,
-                        startTime: existingCall?.startTime,
-                        endTime: Date.now(),
-                      };
-                      return {
-                        ...msg,
-                        metadata: {
-                          ...msg.metadata,
-                          toolCalls: {
-                            ...msg.metadata?.toolCalls,
-                            [data.callId!]: toolWithTime,
-                          },
-                          thinking: msg.metadata?.thinking,
-                          summaries: msg.metadata?.summaries || [],
-                        },
-                      };
-                    });
-                    
-                    // Update tool output
+                    updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
+
                     updateTask((task) => ({
                       ...task,
                       terminalOutput: task.terminalOutput.map((entry) =>
                         entry.id === data.callId
                           ? {
                               ...entry,
-                              output: data.toolCall?.result?.value 
-                                ? (typeof data.toolCall.result.value === "string" 
-                                  ? data.toolCall.result.value 
-                                  : JSON.stringify(data.toolCall.result.value, null, 2))
-                                : data.toolCall?.result?.error 
-                                ? (typeof data.toolCall.result.error === "string"
-                                  ? data.toolCall.result.error
-                                  : JSON.stringify(data.toolCall.result.error, null, 2))
-                                : "",
-                              exitCode: data.toolCall?.result?.status === "success" ? 0 : 1,
+                              output: data.toolCall?.result?.value
+                                ? typeof data.toolCall.result.value === "string"
+                                  ? data.toolCall.result.value
+                                  : JSON.stringify(
+                                      data.toolCall.result.value,
+                                      null,
+                                      2
+                                    )
+                                : data.toolCall?.result?.error
+                                  ? typeof data.toolCall.result.error === "string"
+                                    ? data.toolCall.result.error
+                                    : JSON.stringify(
+                                        data.toolCall.result.error,
+                                        null,
+                                        2
+                                      )
+                                  : "",
+                              exitCode:
+                                data.toolCall?.result?.status === "success"
+                                  ? 0
+                                  : 1,
                               isRunning: false,
                             }
                           : entry
@@ -985,17 +858,7 @@ export default function Home() {
                   break;
 
                 case "summary":
-                  if (data.summary) {
-                    updateAssistantMessage((msg) => ({
-                      ...msg,
-                      metadata: {
-                        ...msg.metadata,
-                        summaries: [...(msg.metadata?.summaries || []), data.summary!],
-                        toolCalls: msg.metadata?.toolCalls || {},
-                        thinking: msg.metadata?.thinking,
-                      },
-                    }));
-                  }
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   break;
 
                 case "token-delta":
@@ -1008,6 +871,7 @@ export default function Home() {
                   break;
 
                 case "error":
+                  updateAssistantMessage((msg) => applyStreamToAssistant(msg, data));
                   updateTask((task) => ({
                     ...task,
                     status: "failed",
@@ -1176,7 +1040,6 @@ export default function Home() {
           ) : (
             <AgentView 
               task={activeTask} 
-              activeToolCalls={activeToolCalls}
               onSendMessage={handleSendMessage}
             />
           )}

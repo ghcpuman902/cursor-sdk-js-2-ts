@@ -1,3 +1,5 @@
+import type { DynamicToolUIPart } from "ai";
+
 // Repo scanning types
 export interface RepoInfo {
   path: string;
@@ -51,7 +53,7 @@ export interface TerminalOutput {
 export interface ToolCallResult {
   status: string;
   value?: unknown;
-  error?: string;
+  error?: unknown;
 }
 
 export interface ToolCall {
@@ -73,18 +75,32 @@ export interface AgentUpdate {
   thinkingDurationMs?: number;
   userMessage?: { text: string };
   sessionId?: string;
+  agentId?: string;
+  runId?: string;
+  status?: string;
 }
+
+/** Ordered assistant UI blocks (Vercel AI Elements / Streamdown). */
+export type AssistantPiece =
+  | { id: string; kind: "reasoning"; text: string }
+  | { id: string; kind: "tool"; part: DynamicToolUIPart }
+  | { id: string; kind: "text"; text: string }
+  | { id: string; kind: "summary"; text: string }
+  | { id: string; kind: "error"; text: string };
 
 // AI SDK compatible message format - simpler and more standard
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
+  /** Structured timeline for assistant messages; preferred over metadata for display. */
+  pieces?: AssistantPiece[];
   // Metadata stored separately from content
   metadata?: {
     thinking?: string;
     toolCalls?: Record<string, ToolCall>; // Store as Record for JSON serialization
     summaries?: string[];
+    lastUpdateTime?: number;
   };
   // Streaming flag
   isStreaming?: boolean;

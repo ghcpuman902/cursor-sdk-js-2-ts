@@ -16,30 +16,25 @@ Manage and maintain multiple code repositories in parallel using autonomous AI a
 
 ---
 
-## 🚧 Experimental Hackathon Project
+## Cursor SDK (stable)
 
-> **Built at [Build with Cursor London](https://www.cursor.com/events) (Dec 9, 2024)**
+**Last updated: 30 April 2026.** This repository has been updated to work with Cursor’s **stable** TypeScript SDK release ([`@cursor/sdk`](https://www.npmjs.com/package/@cursor/sdk)).
 
-This is a **hackathon-style experimental project** built on top of **[@cursor-ai/january](https://www.npmjs.com/package/@cursor-ai/january)**, an alpha-stage Node.js SDK that brings Cursor's AI agent capabilities outside of the IDE.
+> **Original build at [Build with Cursor London](https://www.cursor.com/events) (Dec 9, 2024)**
 
-### ⚠️ Important Limitations
+This project uses the official **[@cursor/sdk](https://www.npmjs.com/package/@cursor/sdk)** TypeScript package—not the older `@cursor-ai/january` alpha SDK. The backend creates local agents with [`Agent.create`](https://cursor.com/docs/sdk/typescript), streams progress with **Server-Sent Events** from `POST /api/agent`, and persists multi-turn work using each agent’s stable ID (`agent-…`). Set **`CURSOR_API_KEY`** in `.env.local` and optionally **`CURSOR_MODEL`** (defaults to `composer-2`).
 
-- **Non-Production Alpha Feature**: `@cursor-ai/january` is in early alpha and not production-ready
-- **Requires Alpha Access**: You need to be enrolled in Cursor's alpha program to use this SDK
-- **API Key Required**: Obtain from [https://cursor.com/dashboard?tab=integrations](https://cursor.com/dashboard?tab=integrations)
-- **API Instability**: The SDK API can change at any time without notice
-- **Reliability**: Expect bugs, breaking changes, and potential instability
-- **No Official Support**: This is an experimental showcase, not a production tool
+**Documentation (start here)**
 
-### What is @cursor-ai/january?
+- **[Cursor TypeScript SDK](https://cursor.com/docs/sdk/typescript)** — API reference for `Agent`, runs, streaming, cancellation, and models  
+- **[Cursor Cookbook](https://github.com/cursor/cookbook)** — runnable examples (quickstart, Next.js patterns, CLI)
 
-A Node.js SDK that enables Cursor's agent capabilities without the IDE interface:
-- **Repository Analysis**: Read and understand codebases
-- **Cursor Rules Support**: Respect `.cursor/rules/*.mdc` and workspace configurations
-- **Tool Execution**: Web search, CLI commands, file operations
-- **Agent Autonomy**: Multi-step reasoning and task execution
+### What this app does with the SDK
 
-⚠️ not for production use cases.
+- **API key**: User or service account key from [Cursor Dashboard → Integrations](https://cursor.com/dashboard/integrations)
+- **Local runtime**: Each agent uses `local.cwd` anchored at your home directory so tools can reach scanned repos; prompts still pin the active repo by absolute path
+- **SSE stream**: Thinking, tool calls, text deltas, and summaries are forwarded in the shape the UI already expects
+- **Sessions**: Stored session IDs match stable SDK agent IDs so follow-ups reuse the same agent when possible; legacy persisted `session-…` ids from older builds are recreated on next run
 
 ---
 ![Multi-Repo Agent Manager](docs/screenshots/main-interface.png)
@@ -59,9 +54,8 @@ A Node.js SDK that enables Cursor's agent capabilities without the IDE interface
 
 If you prefer to limit agent access to a specific folder instead of your entire home directory:
 
-1. Open `app/api/agent/route.ts`
-2. Find the line with the comment: `// Gets ~/Users/username on Mac, C:\Users\username on Windows`
-3. Update it to use your preferred directory path (e.g., `~/dev/safe-projects`)
+1. Open [`app/api/agent/route.ts`](app/api/agent/route.ts)
+2. In `createAgent` / `resumeAgent`, change `local.cwd` from `homedir()` (via `userHome`) to a fixed safe root, for example `path.resolve("/path/to/safe-projects")`, or derive a subfolder under home you control
 
 **Note:** This restriction applies only to where *agents* can work. The frontend scanner UI will still allow you to browse and scan any user-specified path.
 
@@ -86,7 +80,7 @@ If you prefer to limit agent access to a specific folder instead of your entire 
 
 - **Node.js** 18 or higher ([Download](https://nodejs.org/))
 - **pnpm** package manager ([Install](https://pnpm.io/installation))
-- **Cursor API Key** from [app.cursor.sh](https://app.cursor.sh/settings)
+- **Cursor API Key** from [Cursor Dashboard Integrations](https://cursor.com/dashboard/integrations)
 
 ### Installation
 
@@ -104,9 +98,11 @@ Create a `.env.local` file:
 
 ```bash
 echo "CURSOR_API_KEY=your_api_key_here" > .env.local
+# Optional: default model id for `@cursor/sdk` (see Cursor.models.list in the docs)
+# echo "CURSOR_MODEL=composer-2" >> .env.local
 ```
 
-Get your API key from [https://app.cursor.sh/settings](https://app.cursor.sh/settings)
+Get your API key from [Cursor Dashboard Integrations](https://cursor.com/dashboard/integrations). For SDK behavior and models, see the **[TypeScript SDK docs](https://cursor.com/docs/sdk/typescript)** and **[Cookbook](https://github.com/cursor/cookbook)**.
 
 3. **Run the app:**
 
@@ -159,7 +155,7 @@ Choose from 5 pre-built actions for any repository:
 - **React 19** - UI library with server components
 - **TypeScript 5** - Type safety
 - **Tailwind CSS 4** - Modern styling
-- **@cursor-ai/january** - Cursor Agent SDK
+- **[@cursor/sdk](https://www.npmjs.com/package/@cursor/sdk)** — Cursor TypeScript SDK ([docs](https://cursor.com/docs/sdk/typescript), [cookbook](https://github.com/cursor/cookbook))
 - **JSON Storage** - Lightweight file-based persistence
 - **Shadcn UI** - Beautiful component library
 
@@ -237,7 +233,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🙏 Acknowledgments
 
-- **[Cursor SDK](https://github.com/cursor-ai/january)** - The amazing SDK powering this project
+- **[Cursor TypeScript SDK documentation](https://cursor.com/docs/sdk/typescript)** — agent API used by this app
+- **[Cursor Cookbook](https://github.com/cursor/cookbook)** — SDK examples and patterns
 - **[Next.js](https://nextjs.org/)** - The React framework
 - **[Shadcn UI](https://ui.shadcn.com/)** - Beautiful UI components
 - **[Tailwind CSS](https://tailwindcss.com/)** - Utility-first CSS framework

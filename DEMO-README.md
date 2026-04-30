@@ -1,6 +1,6 @@
 # Cursor Agent Web Demo
 
-This Next.js application provides a web interface for interacting with the Cursor Agent API, replicating the functionality of the CLI demo in a browser.
+This Next.js application provides a web interface for interacting with Cursor agents through the stable `@cursor/sdk` package, replicating the functionality of the CLI demo in a browser.
 
 ## Features
 
@@ -25,7 +25,7 @@ This Next.js application provides a web interface for interacting with the Curso
    echo "CURSOR_API_KEY=your_api_key_here" > .env.local
    ```
    
-   Replace `your_api_key_here` with your actual Cursor API key from https://app.cursor.sh
+   Replace `your_api_key_here` with your actual Cursor API key from https://cursor.com/dashboard/integrations
 
 3. **Run the development server**:
    ```bash
@@ -39,8 +39,8 @@ This Next.js application provides a web interface for interacting with the Curso
 
 ### API Route (`/app/api/agent/route.ts`)
 - Accepts POST requests with a message and optional model parameter
-- Creates a CursorAgent instance with your API key
-- Streams responses back to the client using Vercel AI SDK
+- Creates a stable Cursor SDK agent with your API key
+- Streams responses back to the client with Server-Sent Events
 - Sends structured data for thinking, tool calls, and summaries
 
 ### Frontend (`/app/page.tsx`)
@@ -68,8 +68,8 @@ Try these prompts to see the agent in action:
 - **Next.js 16** - React framework
 - **React 19** - UI library
 - **Tailwind CSS 4** - Styling
-- **@cursor-ai/january** - Cursor Agent SDK
-- **Vercel AI SDK** - Streaming AI responses
+- **@cursor/sdk** - Cursor TypeScript SDK
+- **Server-Sent Events** - Streaming agent responses
 - **Lucide React** - Icons
 
 ## Comparison with CLI Demo
@@ -87,7 +87,7 @@ This web demo provides the same functionality as the original CLI script:
 ## Environment Variables
 
 - `CURSOR_API_KEY` (required) - Your Cursor API key
-- `AGENT_MODEL` (optional) - Model to use (default: claude-4-sonnet)
+- `CURSOR_MODEL` (optional) - Model to use (default: composer-2)
 
 ## Notes
 

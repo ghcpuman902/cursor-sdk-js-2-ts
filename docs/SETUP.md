@@ -6,7 +6,7 @@ Quick setup guide for Multi-Repo Agent Manager.
 
 - **Node.js 18+**: [Download](https://nodejs.org/)
 - **pnpm**: [Install](https://pnpm.io/installation)
-- **Cursor API Key**: [Get from app.cursor.sh](https://app.cursor.sh/settings)
+- **Cursor API Key**: [Get from Cursor Dashboard Integrations](https://cursor.com/dashboard/integrations)
 
 ## Installation Steps
 
@@ -38,8 +38,8 @@ CURSOR_API_KEY=your_actual_api_key_here
 ```
 
 **Getting your API key:**
-1. Go to [https://app.cursor.sh/settings](https://app.cursor.sh/settings)
-2. Navigate to API Keys section
+1. Go to [https://cursor.com/dashboard/integrations](https://cursor.com/dashboard/integrations)
+2. Navigate to the API keys section
 3. Generate a new API key
 4. Copy and paste into `.env.local`
 
