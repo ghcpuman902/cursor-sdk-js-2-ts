@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Github } from "lucide-react";
+import { CircleHelp, ExternalLink } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +43,7 @@ export const HelpModal = () => {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 text-sm text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
             >
-              <Github className="h-4 w-4" />
+              <ExternalLink className="h-4 w-4" aria-hidden />
               <span>View on GitHub</span>
             </a>
           </section>
